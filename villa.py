@@ -18,11 +18,11 @@ leaf=b.context.object.data.copy();b.data.objects.remove(b.context.object,do_unli
 def box(x,y,z,w,d,h,m=stone,a=0,kind='box'):
  if kind=='ball':
   o=b.data.objects.new('leaf',leaf.copy());S.collection.objects.link(o);o.location=x,y,z;o.scale=w/2,d/2,h/2;o.rotation_euler.z=a;o.data.materials.append(m);return o
- elif kind=='disc':b.ops.mesh.primitive_cylinder_add(vertices=24)
+ elif kind=='disc':b.ops.mesh.primitive_cylinder_add(vertices=40 if w>.5 else 14)
  else:b.ops.mesh.primitive_cube_add()
  o=b.context.object;o.location=x,y,z;o.scale=w/2,d/2,h/2;o.rotation_euler.z=a;o.data.materials.append(m);o.name=m.name
  if kind=='box' and min(w,d,h)>.08:
-  b.ops.object.transform_apply(location=False,rotation=False,scale=True);v=o.modifiers.new('edge','BEVEL');v.width=.055 if m==linen else .014;v.segments=3
+  b.ops.object.transform_apply(location=False,rotation=False,scale=True);v=o.modifiers.new('edge','BEVEL');v.width=.055 if m==linen else .014;v.segments=2 if m==linen else 1
  return o
 def disc(x,y,z,w,h,m):return box(x,y,z,w,w,h,m,0,'disc')
 box(0,0,-.47,16,12,.85);box(0,0,-.89,15.7,11.7,.12,black)
@@ -58,12 +58,14 @@ for x in [3.8,4.85,5.9]:
  for y in [.07,1.69]:
   disc(x,y,.27,.54,.53,oak);box(x,y+(.23 if y>1 else -.23),.69,.55,.09,.48,oak)
 for x in [3.8,5.9]:box(x,.88,.38,.16,.82,.76,oak)
+tips=[]
 for x,y,size in [(-6.87,-3.73,1),(7.05,-2.75,.84),(-6.41,.2,.39)]:
  disc(x,y,.32,1.45*size,.68,stone);disc(x,y,.68,1.32*size,.04,sand)
  disc(x,y,1.6*size,.18*size,3*size,oak)
  for i in range(12):
   a=i*2.4;X=cos(a)*r(.3,1);Y=sin(a)*r(.3,1);Z=r(2.3,3.95)
   branch=disc(x+X*size/2,y+Y*size/2,(Z+1.5)*size/2,.085*size,math.hypot(X,Y,Z-1.5)*size,oak);branch.rotation_euler=mathutils.Vector((X,Y,Z-1.5)).to_track_quat('Z','Y').to_euler()
+  tips.append([round(v,2) for v in (x+X*size,Z*size,-(y+Y*size),size)])
   for j in range(75):
    u,v,t=[random.gauss(0,.27) for _ in range(3)]
    o=box(x+(X+u)*size,y+(Y+v)*size,(Z+t)*size,.31*size,.13*size,.13*size,random.choice([olive,sage]),r(0,6),'ball');o.rotation_euler.y=r(-1,1)
@@ -73,10 +75,41 @@ for m in list(b.data.materials):
  b.ops.object.select_all(action='DESELECT')
  for o in obs:o.select_set(True)
  b.context.view_layer.objects.active=obs[0];b.ops.object.join()
-b.ops.export_scene.gltf(filepath=b.path.abspath('//public/villa.glb') if b.data.filepath else __import__('os').path.abspath('public/villa.glb'),export_materials='EXPORT')
-for o in S.objects:
- if o.name.startswith('Roof'):o.hide_render=True
-b.ops.object.camera_add(location=(13,-22,19));cam=b.context.object;S.camera=cam;cam.rotation_euler=(mathutils.Vector((0,0,.8))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=21.6
-S.world=b.data.worlds.new('sky');S.world.color=(.58,.63,.69)
-b.ops.object.light_add(type='SUN');sun=b.context.object;sun.rotation_euler=(.49,-.68,-.25);sun.data.energy=5;sun.data.color=(1,.85,.68);sun.data.angle=.11
-S.render.engine='CYCLES';S.cycles.samples=6;S.cycles.use_denoising=True;S.render.film_transparent=True;S.render.resolution_x=1800;S.render.resolution_y=1440;S.render.filepath=__import__('os').path.abspath('public/villa.png');b.ops.render.render(write_still=True)
+# metre-scaled box UVs for tiling textures, plus one shared atlas for baked ambient occlusion
+for o in [o for o in S.objects if o.type=='MESH']:
+ me=o.data
+ if len(me.materials) and me.materials[0].name in ('olive','sage'):continue
+ b.ops.object.select_all(action='DESELECT');o.select_set(True);b.context.view_layer.objects.active=o
+ b.ops.object.convert(target='MESH');b.ops.object.transform_apply(location=True,rotation=True,scale=True)
+ me=o.data
+ uv=me.uv_layers[0] if me.uv_layers else me.uv_layers.new()
+ uv.name='UVMap'
+ for f in me.polygons:
+  n=f.normal;k=max(range(3),key=lambda i:abs(n[i]))
+  for li in f.loop_indices:
+   v=me.vertices[me.loops[li].vertex_index].co
+   uv.data[li].uv=((v.y,v.z),(v.x,v.z),(v.x,v.y))[k]
+solid=[o for o in S.objects if o.type=='MESH' and not o.name.startswith('Roof') and o.data.materials[0].name not in ('olive','sage')]
+b.ops.object.select_all(action='DESELECT')
+for o in solid:
+ o.select_set(True);l=o.data.uv_layers.new(name='bake');o.data.uv_layers.active=l
+b.context.view_layer.objects.active=solid[0]
+b.ops.object.mode_set(mode='EDIT');b.ops.mesh.select_all(action='SELECT')
+b.ops.uv.smart_project(angle_limit=1.15,island_margin=.002)
+b.ops.object.mode_set(mode='OBJECT')
+img=b.data.images.new('ao',2048,2048)
+for m in b.data.materials:
+ n=m.node_tree.nodes.new('ShaderNodeTexImage');n.image=img;m.node_tree.nodes.active=n
+S.render.engine='CYCLES';S.cycles.samples=48
+S.world=b.data.worlds.new('bake');S.world.light_settings.distance=1.3
+for o in S.objects:o.hide_render=o.name.startswith('Roof')
+b.ops.object.bake(type='AO',margin=4)
+img.filepath_raw=__import__('os').path.abspath('public/ao.png');img.file_format='PNG';img.save()
+for o in solid:o.data.uv_layers.active=o.data.uv_layers['UVMap']
+for o in S.objects:o.hide_render=False
+# leaves cast occlusion in the bake, but the page instances them from these branch tips
+b.ops.object.select_all(action='DESELECT')
+for o in list(S.objects):
+ if o.type=='MESH' and o.data.materials[0].name in ('olive','sage'):b.data.objects.remove(o,do_unlink=True)
+open('app/tips.json','w').write(__import__('json').dumps(tips))
+b.ops.export_scene.gltf(filepath=b.path.abspath('//public/villa.glb') if b.data.filepath else __import__('os').path.abspath('public/villa.glb'),export_materials='EXPORT',export_draco_mesh_compression_enable=True,export_draco_mesh_compression_level=10,export_draco_normal_quantization=8,export_draco_texcoord_quantization=11,export_draco_position_quantization=13)

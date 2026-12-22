@@ -1,4 +1,4 @@
-:HL["/monolith/_next/static/css/24392bcaf1f2c4f9.css","style"]
+:HL["/monolith/_next/static/css/9c99c992488a70de.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"sw0i0gzNYOwfoXWAgrcso","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"a8X0FuxUAPuyBnZhld6Vw","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

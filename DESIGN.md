@@ -8,6 +8,9 @@
 - FORM: A single pinned full-screen 3D stage. Type sits on the stage edges. Archive and consultation follow as quiet paper pages.
 - FINISH: Real scanned textures, baked ambient occlusion, soft sun, water that moves.
 
+## Site
+A sandy cove on Santorini. The house stands on dry ground above the waterline: track and dry-stone wall behind, scrub and boulders at the sides, terrace and pool toward the sea, a boardwalk down to the surf. Every exterior camera shows the house together with sand or shoreline, and the living room faces the water.
+
 ## Palette
 | Token | Value | Use |
 |---|---|---|

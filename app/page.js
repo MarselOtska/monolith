@@ -2,12 +2,13 @@
 import {useState as state,useEffect,useRef} from 'react'
 import dynamic from 'next/dynamic'
 import {ArrowUpRight,ArrowRight,ArrowLeft,ArrowDown,X,Menu,ChevronUp,ChevronDown,ChevronLeft,ChevronRight} from 'lucide-react'
-import gsap from 'gsap'
-import {Flip} from 'gsap/Flip'
 import Lenis from 'lenis'
-import {motion} from 'motion/react'
 const Stone=dynamic(()=>import('./Stone'),{ssr:false})
-const Scene=dynamic(()=>import('./Scene'),{ssr:false})
+// start fetching the scene while the page hydrates
+const scene=()=>import('./Scene')
+if(typeof window!=='undefined')scene()
+const Scene=dynamic(scene,{ssr:false})
+const flip=()=>Promise.all([import('gsap'),import('gsap/Flip')]).then(([{default:gsap},{Flip}])=>{gsap.registerPlugin(Flip);return Flip})
 const root='/monolith/'
 const projects=[
  ['Villa Théra','Santorini, Greece','1613490493576-7fde63acd811','The line of the sea','A low wall keeps the road out of sight. Beyond it, three rooms open to a single terrace. The pool runs parallel to the shore, so the eye meets water twice.','320 m²','Limestone'],
@@ -36,13 +37,13 @@ export default function Home(){
  const [panel,open]=state(''),[explore,roam]=state(false),[room,enter]=state(-1),[hour,time]=state(14),[roof,cover]=state(true),[plan,map]=state(false),[finish,pick]=state(0),[curtains,draw]=state(false),[windows,slide]=state(false),[blue,print]=state(false),[ready,loaded]=state(false),[info,tell]=state(''),[chapter,turn]=state(0),[onScreen,see]=state(true),[residence,select]=state(0)
  const move=useRef({}),dialog=useRef(),track=useRef(),stage=useRef(),clock=useRef(),lenis=useRef(),p=projects[residence]
  useEffect(()=>{
-  gsap.registerPlugin(Flip)
   lenis.current=new Lenis({autoRaf:true,anchors:true})
   const down=e=>{if(e.target.matches?.('input,textarea'))return;move.current[e.key.toLowerCase()]=true;if(e.key==='Escape'&&!dialog.current.open)exit()},up=e=>move.current[e.key.toLowerCase()]=false
   window.addEventListener('keydown',down);window.addEventListener('keyup',up)
   const io=new IntersectionObserver(([e])=>see(e.isIntersecting));io.observe(track.current)
   return()=>{lenis.current.destroy();io.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up)}
  },[])
+ useEffect(()=>{if(ready)flip()},[ready])
  useEffect(()=>{if(panel){dialog.current.showModal();dialog.current.scrollTop=0;lenis.current?.stop()}else{dialog.current.close();if(!explore)lenis.current?.start()}},[panel])
  function exit(){roam(false);enter(-1);map(false);tell('');cover(true);print(false);draw(false);slide(false);lenis.current?.start();document.documentElement.classList.remove('locked')}
  function visit(i=-1){
@@ -51,7 +52,7 @@ export default function Home(){
   const end=track.current.offsetTop+track.current.offsetHeight-innerHeight;if(scrollY>end)scrollTo(0,end);lenis.current?.stop();document.documentElement.classList.add('locked')
  }
  const goto=i=>lenis.current?.scrollTo(track.current.offsetTop+(track.current.offsetHeight-innerHeight)*i/(chapters.length-1),{duration:1.6})
- function archive(e,i){const el=e.currentTarget.querySelector('img'),snapshot=Flip.getState(el);el.classList.add('taking');Flip.from(snapshot,{duration:.56,ease:'power2.inOut',onComplete:()=>{el.classList.remove('taking');select(i);open('Residence')}})}
+ async function archive(e,i){const el=e.currentTarget.querySelector('img'),Flip=await flip(),snapshot=Flip.getState(el);el.classList.add('taking');Flip.from(snapshot,{duration:.56,ease:'power2.inOut',onComplete:()=>{el.classList.remove('taking');select(i);open('Residence')}})}
  const nav=['Residences','Studio','Materials','Philosophy']
  return <main>
   <section className="day" ref={track} aria-label="A day at Villa Théra">
@@ -88,11 +89,11 @@ export default function Home(){
    </div>
   </section>
 
-  <section className="story" id="studio"><motion.h2 initial={{y:40}} whileInView={{y:0}} viewport={{once:true}} transition={{duration:.9,ease:[.16,1,.3,1]}}>We begin with the way <em>light</em> enters a room.</motion.h2><div><p>MONOLITH designs private residences across Greece, Switzerland and Norway. We follow each house from the first site walk to the last piece of joinery.</p><button onClick={()=>open('Philosophy')}>Our philosophy <ArrowUpRight/></button></div></section>
-  <section id="archive"><h2>Residences</h2><div className="grid">{projects.map((a,i)=><button key={a[0]} onClick={e=>archive(e,i)}><span className="frame"><img alt={a[0]+', '+a[1]} src={root+a[2]+'.jpg'} loading="lazy"/></span><h3>{a[0]}</h3><span>{a[1]}</span><span>{a[5]}, {a[6].toLowerCase()}</span></button>)}</div></section>
+  <section className="story" id="studio"><h2>We begin with the way <em>light</em> enters a room.</h2><div><p>MONOLITH designs private residences across Greece, Switzerland and Norway. We follow each house from the first site walk to the last piece of joinery.</p><button onClick={()=>open('Philosophy')}>Our philosophy <ArrowUpRight/></button></div></section>
+  <section id="archive"><h2>Residences</h2><div className="grid">{projects.map((a,i)=><button key={a[0]} onClick={e=>archive(e,i)}><span className="frame"><img alt={a[0]+', '+a[1]} src={root+a[2]+'.webp'} loading="lazy"/></span><h3>{a[0]}</h3><span>{a[1]}</span><span>{a[5]}, {a[6].toLowerCase()}</span></button>)}</div></section>
   <section className="end"><h2>Where will you <em>build?</em></h2><button className="cta" onClick={()=>open('Consultation')}>Private consultation <ArrowUpRight/></button><p>Concept studies. Residence photographs from Unsplash. Surface textures from Poly Haven (CC0).</p></section>
 
   <dialog ref={dialog} data-lenis-prevent aria-label={panel} onCancel={()=>open('')} onClick={e=>{if(e.target===dialog.current)open('')}}><article><button className="close" aria-label="Close" onClick={()=>open('')}><X/></button>
-  {panel==='Consultation'?<Booking/>:panel==='Menu'?nav.concat('Consultation').map(a=><button className="row" key={a} onClick={()=>open(a)}>{a}<ArrowRight/></button>):panel==='Materials'?<><h2>Stone studies</h2><Stone tone={finishes[finish][1]} index={finish}/>{finishes.map(([a,c],i)=><button className="row" key={a} aria-pressed={finish===i} onClick={()=>pick(i)}><i style={{background:c}}/>{a}{finish===i&&' ✓'}</button>)}<p>{finishes[finish][2]}</p><button className="cta" onClick={()=>visit()}>See it on the villa <ArrowRight/></button></>:panel==='Residences'?<><h2>Residences</h2>{projects.map((a,i)=><button className="row" key={a[0]} onClick={()=>{select(i);open('Residence')}}><img src={root+a[2]+'.jpg'} alt=""/>{a[0]}<ArrowUpRight/></button>)}</>:<><h2>{panel==='Residence'?p[3]:panel==='Studio'?'MONOLITH':'The first site walk'}</h2><img className="inside" src={root+(panel==='Residence'?p[2]:'1600210492486-724fe5c67fb0')+'.jpg'} alt=""/><p>{panel==='Residence'?p[4]:panel==='Studio'?'We are a residential design studio working between the Mediterranean, the Alps and the fjords. One team stays with your project through feasibility, planning, construction and interiors.':'Before we draw, we walk the land with you. Where does the wind turn? Which view belongs to the breakfast table? We test the answers in section, in daylight models and in full-size samples on site.'}</p>{panel==='Residence'&&<p>{p[0]}, {p[1]}. {p[5]}, {p[6].toLowerCase()}. Concept residence.</p>}{panel==='Residence'&&!residence&&<button className="cta" onClick={()=>visit()}>Walk the house <ArrowRight/></button>}<button className="cta" onClick={()=>open('Consultation')}>Discuss a project <ArrowUpRight/></button></>}
+  {panel==='Consultation'?<Booking/>:panel==='Menu'?nav.concat('Consultation').map(a=><button className="row" key={a} onClick={()=>open(a)}>{a}<ArrowRight/></button>):panel==='Materials'?<><h2>Stone studies</h2><Stone tone={finishes[finish][1]} index={finish}/>{finishes.map(([a,c],i)=><button className="row" key={a} aria-pressed={finish===i} onClick={()=>pick(i)}><i style={{background:c}}/>{a}{finish===i&&' ✓'}</button>)}<p>{finishes[finish][2]}</p><button className="cta" onClick={()=>visit()}>See it on the villa <ArrowRight/></button></>:panel==='Residences'?<><h2>Residences</h2>{projects.map((a,i)=><button className="row" key={a[0]} onClick={()=>{select(i);open('Residence')}}><img src={root+a[2]+'.webp'} alt=""/>{a[0]}<ArrowUpRight/></button>)}</>:panel&&<><h2>{panel==='Residence'?p[3]:panel==='Studio'?'MONOLITH':'The first site walk'}</h2><img className="inside" src={root+(panel==='Residence'?p[2]:'1600210492486-724fe5c67fb0')+'.webp'} alt=""/><p>{panel==='Residence'?p[4]:panel==='Studio'?'We are a residential design studio working between the Mediterranean, the Alps and the fjords. One team stays with your project through feasibility, planning, construction and interiors.':'Before we draw, we walk the land with you. Where does the wind turn? Which view belongs to the breakfast table? We test the answers in section, in daylight models and in full-size samples on site.'}</p>{panel==='Residence'&&<p>{p[0]}, {p[1]}. {p[5]}, {p[6].toLowerCase()}. Concept residence.</p>}{panel==='Residence'&&!residence&&<button className="cta" onClick={()=>visit()}>Walk the house <ArrowRight/></button>}<button className="cta" onClick={()=>open('Consultation')}>Discuss a project <ArrowUpRight/></button></>}
   </article></dialog></main>
 }

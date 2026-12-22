@@ -20,7 +20,7 @@ p{margin:0 0 16px;text-wrap:pretty}
 .stage>div:first-child{position:absolute!important;inset:0;z-index:-2;touch-action:pan-y}
 .stage.exploring>div:first-child{touch-action:none;cursor:grab}
 .stage:before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(20deg,color-mix(in srgb,var(--shade) 80%,transparent),transparent 46%),linear-gradient(color-mix(in srgb,var(--shade) 55%,transparent),transparent 20%)}
-.stage.exploring:before{background:linear-gradient(color-mix(in srgb,var(--shade) 60%,transparent),transparent 22%,transparent 66%,color-mix(in srgb,var(--shade) 72%,transparent))}
+.stage.exploring:before{background:linear-gradient(color-mix(in srgb,var(--shade) 88%,transparent),color-mix(in srgb,var(--shade) 62%,transparent) 20%,transparent 36%,transparent 66%,color-mix(in srgb,var(--shade) 72%,transparent))}
 header{position:absolute;top:0;left:var(--pad);right:var(--pad);height:88px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid color-mix(in srgb,var(--on) 22%,transparent);z-index:3}
 .brand{font-weight:700;letter-spacing:.2em;font-size:17px;gap:14px}
 .brand svg{width:32px;height:30px}
@@ -108,6 +108,9 @@ form textarea{min-height:88px;resize:vertical}
 .inside{width:100%;aspect-ratio:4/3;object-fit:cover;margin-bottom:20px}
 article .cta{margin:12px 12px 0 0}
 .stone{display:block;width:100%;height:220px;margin-bottom:16px}
+
+@media(prefers-reduced-motion:no-preference){@supports(animation-timeline:view()){.story h2{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 40%}}}
+@keyframes rise{from{translate:0 64px}}
 
 @media(max-width:950px){
  nav,.contact{display:none}.menu{display:inline-flex}

@@ -73,10 +73,36 @@ for m in list(b.data.materials):
  b.ops.object.select_all(action='DESELECT')
  for o in obs:o.select_set(True)
  b.context.view_layer.objects.active=obs[0];b.ops.object.join()
-b.ops.export_scene.gltf(filepath=b.path.abspath('//public/villa.glb') if b.data.filepath else __import__('os').path.abspath('public/villa.glb'),export_materials='EXPORT')
-for o in S.objects:
- if o.name.startswith('Roof'):o.hide_render=True
-b.ops.object.camera_add(location=(13,-22,19));cam=b.context.object;S.camera=cam;cam.rotation_euler=(mathutils.Vector((0,0,.8))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=21.6
-S.world=b.data.worlds.new('sky');S.world.color=(.58,.63,.69)
-b.ops.object.light_add(type='SUN');sun=b.context.object;sun.rotation_euler=(.49,-.68,-.25);sun.data.energy=5;sun.data.color=(1,.85,.68);sun.data.angle=.11
-S.render.engine='CYCLES';S.cycles.samples=6;S.cycles.use_denoising=True;S.render.film_transparent=True;S.render.resolution_x=1800;S.render.resolution_y=1440;S.render.filepath=__import__('os').path.abspath('public/villa.png');b.ops.render.render(write_still=True)
+# metre-scaled box UVs for tiling textures, plus one shared atlas for baked ambient occlusion
+for o in [o for o in S.objects if o.type=='MESH']:
+ me=o.data
+ if len(me.materials) and me.materials[0].name in ('olive','sage'):continue
+ b.ops.object.select_all(action='DESELECT');o.select_set(True);b.context.view_layer.objects.active=o
+ b.ops.object.convert(target='MESH');b.ops.object.transform_apply(location=True,rotation=True,scale=True)
+ me=o.data
+ uv=me.uv_layers[0] if me.uv_layers else me.uv_layers.new()
+ uv.name='UVMap'
+ for f in me.polygons:
+  n=f.normal;k=max(range(3),key=lambda i:abs(n[i]))
+  for li in f.loop_indices:
+   v=me.vertices[me.loops[li].vertex_index].co
+   uv.data[li].uv=((v.y,v.z),(v.x,v.z),(v.x,v.y))[k]
+solid=[o for o in S.objects if o.type=='MESH' and not o.name.startswith('Roof') and o.data.materials[0].name not in ('olive','sage')]
+b.ops.object.select_all(action='DESELECT')
+for o in solid:
+ o.select_set(True);l=o.data.uv_layers.new(name='bake');o.data.uv_layers.active=l
+b.context.view_layer.objects.active=solid[0]
+b.ops.object.mode_set(mode='EDIT');b.ops.mesh.select_all(action='SELECT')
+b.ops.uv.smart_project(angle_limit=1.15,island_margin=.002)
+b.ops.object.mode_set(mode='OBJECT')
+img=b.data.images.new('ao',2048,2048)
+for m in b.data.materials:
+ n=m.node_tree.nodes.new('ShaderNodeTexImage');n.image=img;m.node_tree.nodes.active=n
+S.render.engine='CYCLES';S.cycles.samples=48
+S.world=b.data.worlds.new('bake');S.world.light_settings.distance=1.3
+for o in S.objects:o.hide_render=o.name.startswith('Roof')
+b.ops.object.bake(type='AO',margin=4)
+img.filepath_raw=__import__('os').path.abspath('public/ao.png');img.file_format='PNG';img.save()
+for o in solid:o.data.uv_layers.active=o.data.uv_layers['UVMap']
+for o in S.objects:o.hide_render=False
+b.ops.export_scene.gltf(filepath=b.path.abspath('//public/villa.glb') if b.data.filepath else __import__('os').path.abspath('public/villa.glb'),export_materials='EXPORT',export_draco_mesh_compression_enable=True)

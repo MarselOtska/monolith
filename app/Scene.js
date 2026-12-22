@@ -1,50 +1,222 @@
 'use client'
-import {Canvas,useLoader,useFrame} from '@react-three/fiber'
+import {Canvas,useLoader,useFrame,useThree} from '@react-three/fiber'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
-import {Color,Vector3,MathUtils,DoubleSide} from 'three'
-import {getProject} from '@theatre/core'
+import {DRACOLoader} from 'three/examples/jsm/loaders/DRACOLoader.js'
+import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
+import {Color,Vector3,MathUtils,TextureLoader,RepeatWrapping,SRGBColorSpace,PMREMGenerator,EdgesGeometry,ShaderMaterial,MeshStandardMaterial} from 'three'
+import {getProject,types} from '@theatre/core'
 import {useEffect,useMemo,useRef} from 'react'
-const path=getProject('Monolith',{state:{definitionVersion:'0.4.0',revisionHistory:['tour'],sheetsById:{Thera:{staticOverrides:{byObject:{Camera:{height:1.56,approach:1.05,lift:3.5}}}}}}}).sheet('Thera').object('Camera',{height:1.55,approach:1.05,lift:3.5})
-const places=[-4.9,0,4.85]
-function House({room,hour,finish,roof,plan,curtains,windows,move,info,blue,ready}){
- const {scene}=useLoader(GLTFLoader,'/monolith/villa.glb')
- const ref=useRef(),sun=useRef(),ambient=useRef()
- const meshes=useMemo(()=>{let a=[];scene.traverse(o=>{if(o.isMesh){a.push(o);o.castShadow=o.receiveShadow=true;o.userData.base=o.material.color.clone();if(o.material.name==='water'){
- o.material.onBeforeCompile=s=>{s.uniforms.clock={value:0};o.userData.shader=s;s.fragmentShader='uniform float clock;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nvec2 p=gl_FragCoord.xy*.042;float v=sin(p.x+sin(p.y+clock))+sin(p.y*1.6+cos(p.x-clock*.6));diffuseColor.rgb+=.25*pow(1.-abs(v)*.5,12.);')}
- }}});return a},[scene])
- useEffect(()=>{ready(true);return()=>ready(false)},[])
- const ride=useRef(0)
- useEffect(()=>{ride.current=0;move.current.yaw=0;move.current.pitch=0},[room,plan])
- useFrame(({camera,clock},dt)=>{
- let m=move.current,t=clock.elapsedTime,k=1-Math.exp(-dt*5),day=Math.max(.035,Math.sin((hour-6)*Math.PI/14)),walking=room>=0&&!plan
- const {height,approach,lift}=path.value
- let scale=Math.max(1,1.04/camera.aspect)
- camera.fov=plan?3:48;camera.far=1500;camera.updateProjectionMatrix()
- let end=plan?new Vector3(0,Math.max(305,347/camera.aspect),.001):walking?new Vector3(places[room]+(room===1?.46:0),height,approach):new Vector3(13,20,22).multiplyScalar(scale*.88)
- if(!ride.current){m.from=camera.position.clone();m.rot=camera.quaternion.clone()}
- ride.current=Math.min(1,ride.current+dt*(matchMedia('(prefers-reduced-motion: reduce)').matches?100:.72))
- let u=plan||m.from.y>150?1:MathUtils.smoothstep(ride.current,0,1)
- if(u<1||!walking){
- camera.position.lerpVectors(m.from,end,u);camera.position.y+=walking?Math.sin(u*Math.PI)*lift:0
- if(walking)camera.rotation.set(-.23,0,0,'YXZ');else camera.lookAt(0,.65,0)
- camera.quaternion.slerp(m.rot,1-u)
- }else{
- camera.rotation.set(m.pitch-.23,m.yaw,0,'YXZ')
- const f=(+!!m.w-!!m.s)*dt*2.7,d=(+!!m.d-!!m.a)*dt*2.7
- camera.translateX(d);camera.translateZ(-f);camera.position.y=height
- camera.position.x=MathUtils.clamp(camera.position.x,places[room]-1.93,places[room]+1.93);camera.position.z=MathUtils.clamp(camera.position.z,-4.65,4.95)
- }
- sun.current.position.set((hour-13)*2,9,6);sun.current.intensity+=(day*3.1-sun.current.intensity)*k;ambient.current.intensity+=((day*1.55+.18)-ambient.current.intensity)*k
- ref.current.intensity+=((1-day)*44-ref.current.intensity)*k
- for(let o of meshes){
- let mat=o.material
- if(o.name.startsWith('Roof')){o.position.y+=((roof&&!plan&&!walking?3.04:10)-o.position.y)*k;o.visible=o.position.y<9.5}
- mat.wireframe=blue
- if(mat.name==='stone'){mat.color.lerp(finish?new Color(finish):o.userData.base,k);mat.roughness+=((finish==='#ece9df'?.14:finish==='#575552'?.87:.65)-mat.roughness)*k}
- if(o.userData.shader)o.userData.shader.uniforms.clock.value=t
- if(mat.name==='olive'||mat.name==='sage')o.rotation.y+=Math.sin(t*1.6)*dt*.003
- }
- })
- return <><hemisphereLight ref={ambient} args={['#fff9ef','#bcad98',1.8]}/><directionalLight ref={sun} castShadow shadow-bias={-.00045} shadow-normalBias={.025} shadow-mapSize={[1536,1536]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12}/><pointLight ref={ref} position={[places[room]||0,2.4,-1]} color="#ffbb74"/><primitive object={scene} onClick={e=>{e.stopPropagation();info(e.object.material.name)}}/>{places.map(x=><group key={x} position={[x,1.42,1.36]}><mesh position={[windows?1.1:0,0,0]}><boxGeometry args={[windows?1.4:3.65,2.8,.025]}/><meshPhysicalMaterial transparent opacity={.13} color="#99bbcc" roughness={.05}/></mesh>{curtains&&Array.from({length:32},(_,i)=><mesh key={i} position={[-1.85+i*.12,0,-.17+Math.sin(i*2)*.05]}><boxGeometry args={[.13,2.8,.065]}/><meshStandardMaterial color="#eee4d0" transparent opacity={.84}/></mesh>)}</group>)}</>
+
+const root='/monolith/'
+const {clamp,lerp,smoothstep}=MathUtils
+
+// one day: camera x y z, look-at tx ty tz, lens, wall height revealed, roof height, hour
+const day=[
+ {x:0,y:27,z:.02,tx:0,ty:0,tz:0,fov:34,build:-1.1,roof:11,hour:6},
+ {x:-13,y:13,z:19,tx:0,ty:.4,tz:0,fov:38,build:6,roof:11,hour:9},
+ {x:12,y:7,z:18,tx:0,ty:1.1,tz:0,fov:36,build:6,roof:3.04,hour:11},
+ {x:1.1,y:2.25,z:1.3,tx:-.5,ty:.85,tz:-3.6,fov:66,build:6,roof:3.04,hour:13.5},
+ {x:3.25,y:2.25,z:1.3,tx:5.5,ty:.75,tz:-3.2,fov:66,build:6,roof:3.04,hour:17.2},
+ {x:-3.2,y:2.25,z:1.3,tx:-5.4,ty:.55,tz:-3.4,fov:66,build:6,roof:3.04,hour:19.4},
+ {x:-8,y:3.6,z:16,tx:0,ty:1.3,tz:0,fov:36,build:6,roof:3.04,hour:21.2}]
+const keys=Object.keys(day[0])
+const tracks={},ids={}
+for(const k of keys){
+ ids[JSON.stringify([k])]=k
+ tracks[k]={type:'BasicKeyframedTrack',__debugName:k,keyframes:day.map((c,i)=>({id:k+i,position:i,connectedRight:true,handles:[.5,1,.5,0],type:'bezier',value:c[k]}))}
 }
-export default function Scene(p){return <Canvas shadows dpr={[1,1.6]} camera={{position:[13,20,22],fov:48,far:150}} onPointerDown={e=>{p.move.current.drag=[e.clientX,e.clientY]}} onPointerMove={e=>{let m=p.move.current;if(m.drag&&e.buttons){m.yaw-=(e.clientX-m.drag[0])*.006;m.pitch=MathUtils.clamp(m.pitch-(e.clientY-m.drag[1])*.006,-1,1);m.drag=[e.clientX,e.clientY]}}}><House {...p}/></Canvas>}
+const project=getProject('Monolith day',{state:{definitionVersion:'0.4.0',revisionHistory:['day'],sheetsById:{Thera:{staticOverrides:{byObject:{}},sequence:{type:'PositionalSequence',length:day.length-1,subUnitsPerUnit:30,tracksByObject:{Camera:{trackData:tracks,trackIdByPropPath:ids}}}}}}})
+const sheet=project.sheet('Thera')
+const director=sheet.object('Camera',Object.fromEntries(keys.map(k=>[k,types.number(day[0][k])])))
+
+const skies=[[6,'#f7f5f0','#eeeae1'],[9,'#f4f2ec','#e2ded3'],[11,'#c3d3dc','#efe9dc'],[14,'#b9cfdd','#eee8da'],[17.5,'#b7b9c2','#ecc7a0'],[19.4,'#4d5070','#cf8f6c'],[21.2,'#0e1119','#2b2f3d'],[22,'#0b0d13','#232733']]
+const ca=new Color(),cb=new Color()
+function sky(hour){
+ let i=1;while(i<skies.length-1&&skies[i][0]<hour)i++
+ const [h0,a0,b0]=skies[i-1],[h1,a1,b1]=skies[i],t=clamp((hour-h0)/(h1-h0),0,1)
+ return `linear-gradient(#${ca.set(a0).lerp(cb.set(a1),t).getHexString()} 8%,#${ca.set(b0).lerp(cb.set(b1),t).getHexString()} 78%)`
+}
+
+// metres per texture tile, tint multiplier
+const surface={plaster:['plaster',2.6,'#ffffff',1.3],stone:['stone',2.2,'#fff1dc',1.9],oak:['oak',1.1,'#d9b490',1.05],linen:['linen',.9,'#fff6e6',1.55],sand:['sand',1.6,'#f4e6cc',1.35],clay:['plaster',1.4,'#b56a45',1]}
+const finishLook=[['stone','#fff1dc',1.9,.62],['marble','#ffffff',1.35,.16],['stone','#dcae84',1.7,.55],['stone','#9aa0a6',.42,.8]]
+
+const noise=`float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float cell(vec2 p,float t){vec2 i=floor(p),f=fract(p);float d=1.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+7.3));o=.5+.45*sin(t+6.283*o);d=min(d,length(g+o-f));}return d;}`
+
+function patch(material,uniforms,{clip=true,water=false,wipe=false}={}){
+ material.onBeforeCompile=s=>{
+  Object.assign(s.uniforms,uniforms)
+  s.vertexShader='varying vec3 vW;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;')
+  let f='varying vec3 vW;uniform float uBuild,uTime,uDay;\n'+(wipe?'uniform sampler2D uNext;uniform vec3 uTintA,uTintB;uniform float uMix;\n':'')+noise+'\n'+s.fragmentShader
+  if(clip)f=f.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nfloat front=vW.y+.09*sin(vW.x*2.3)*sin(vW.z*1.9);if(front>uBuild)discard;')
+   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.55,.33,.16)*smoothstep(.16,0.,uBuild-front)*step(uBuild,5.5)*2.4;')
+  if(wipe)f=f.replace('#include <map_fragment>',`float edge=length(vW.xz-vec2(0.,4.25))-uMix*17.;
+   diffuseColor.rgb*=edge<0.?texture2D(uNext,vMapUv).rgb*uTintB:texture2D(map,vMapUv).rgb*uTintA;`)
+   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.6,.42,.25)*smoothstep(.22,0.,abs(edge))*step(uMix,.999)*step(.001,uMix);')
+  if(water)f=f.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   vec2 q=vW.xz;float a=cos(q.x*2.1+uTime*.9)+cos((q.x+q.y)*3.7-uTime*1.3)*.6,b=cos(q.y*2.6-uTime*.8)+cos((q.x-q.y)*4.3+uTime)*.6;
+   normal=normalize(normal+(viewMatrix*vec4(a*.035,0.,b*.035,0.)).xyz);`)
+   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+   float c=pow(cell(vW.xz*1.9+.25*sin(vW.zx*1.3+uTime*.4),uTime*.8),4.)*smoothstep(26.,6.,length(vW.xz));
+   totalEmissiveRadiance+=vec3(.55,.85,.82)*c*(.08+.5*uDay);`)
+  s.fragmentShader=f
+ }
+ material.customProgramCacheKey=()=>[clip,water,wipe].join()
+}
+
+function House({explore,room,hour,finish,roof,plan,curtains,windows,move,blue,info,track,stage,clock,onChapter,ready}){
+ const {scene}=useLoader(GLTFLoader,root+'villa.glb',l=>l.setDRACOLoader(new DRACOLoader().setDecoderPath(root+'draco/')))
+ const names=['ao','plaster','stone','marble','oak','linen','sand']
+ const loaded=useLoader(TextureLoader,[root+'tex/ao.webp',...names.slice(1).flatMap(n=>['d','n','r'].map(k=>root+'tex/'+n+'_'+k+'.webp'))])
+ const {gl,scene:world}=useThree()
+ const sun=useRef(),hemi=useRef(),lamps=useRef([]),panes=useRef(),sea=useRef()
+ const u=useMemo(()=>({uBuild:{value:-1.1},uTime:{value:0},uDay:{value:1},uNext:{value:null},uTintA:{value:new Color()},uTintB:{value:new Color()},uMix:{value:1},uDraw:{value:0}}),[])
+ const tex=useMemo(()=>{
+  const [ao,...rest]=loaded;ao.flipY=false;ao.channel=1
+  const t={ao};names.slice(1).forEach((n,i)=>{const [d,no,r]=rest.slice(i*3,i*3+3);d.colorSpace=SRGBColorSpace
+   const size=n==='marble'?2.4:n==='stone'?2.2:surface[n][1]
+   for(const x of[d,no,r]){x.wrapS=x.wrapT=RepeatWrapping;x.repeat.setScalar(1/size);x.anisotropy=8;x.needsUpdate=true}
+   t[n]={map:d,normalMap:no,roughnessMap:r}})
+  return t},[loaded])
+ const {meshes,lines,stoneMat,waterMat,seaMat}=useMemo(()=>{
+  const meshes=[],lines=[],mats={}
+  const drawing=new ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uDraw:u.uDraw,uFade:{value:1},uInk:{value:new Color('#7a5f43')}},
+   vertexShader:'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+   fragmentShader:'uniform float uDraw,uFade;uniform vec3 uInk;varying vec3 vW;void main(){if(length(vW.xz)>uDraw*11.)discard;gl_FragColor=vec4(uInk,uFade);\n#include <colorspace_fragment>\n}'})
+  const make=(name,isRoof)=>{
+   const [set,,tint,gain]=surface[name]||[]
+   const m=new MeshStandardMaterial({roughness:1,...(set?tex[set]:{})})
+   if(set)m.color.set(tint).multiplyScalar(gain)
+   if(set==='linen'){m.map=null;m.color.set('#e4dac6')}
+   if(!isRoof){m.aoMap=tex.ao;m.aoMapIntensity=1.25}
+   patch(m,u,{clip:!isRoof,wipe:name==='stone'&&!isRoof})
+   if(name==='stone'){m.color.set('#ffffff')}
+   if(name==='plaster'){m.map=null;m.color.set('#ded8cb');m.normalScale.setScalar(.35)}
+   return m}
+  let waterMat
+  scene.updateMatrixWorld(true)
+  const found=[];scene.traverse(o=>o.isMesh&&found.push(o))
+  for(const o of found){
+   const name=(o.userData.name0??=o.material.name),isRoof=o.name.startsWith('Roof')
+   const leafy=name==='olive'||name==='sage'
+   const key=name+(isRoof?'-roof':'')
+   if(!mats[key]){
+    if(name==='water'){waterMat=mats[key]=new MeshStandardMaterial({color:'#1d6b70',roughness:.04,metalness:.2});patch(waterMat,u,{water:true})}
+    else if(surface[name])mats[key]=make(name,isRoof)
+    else{const m=mats[key]=o.material.clone();if(leafy){m.color.set(name==='olive'?'#68713f':'#8d9668');m.roughness=.85;m.aoMap=null}else{m.color.set('#2b2620');m.roughness=.38;m.metalness=.75;m.aoMap=tex.ao}patch(m,u,{clip:!isRoof})}
+    mats[key].name=name
+   }
+   o.material=mats[key];o.castShadow=o.receiveShadow=name!=='water';meshes.push(o)
+   if(!isRoof&&!leafy){const e=new EdgesGeometry(o.geometry,32).applyMatrix4(o.matrixWorld);lines.push({e,m:drawing})}
+  }
+  const stoneMat=mats.stone
+  u.uTintA.value.set(finishLook[0][1]).multiplyScalar(finishLook[0][2]);u.uTintB.value.copy(u.uTintA.value);u.uNext.value=tex.stone.map
+  const seaMat=new MeshStandardMaterial({color:'#12414c',roughness:.08,metalness:.3});patch(seaMat,u,{clip:false,water:true})
+  return{meshes,lines,stoneMat,waterMat,seaMat}
+ },[scene,tex])
+
+ useEffect(()=>{const pm=new PMREMGenerator(gl),env=pm.fromScene(new RoomEnvironment(),.04).texture;world.environment=env;ready(true);return()=>{env.dispose();pm.dispose();world.environment=null;ready(false)}},[])
+ useEffect(()=>{if(!stoneMat)return
+  const [set,tint,gain,rough]=finishLook[finish]
+  u.uNext.value=tex[set].map;u.uTintB.value.set(tint).multiplyScalar(gain);u.uMix.value=0;stoneMat.userData.rough=rough},[finish])
+
+ const state=useRef({seq:0,chapter:-1,pos:new Vector3(0,30,.02),look:new Vector3(),born:null,orbit:0})
+ const v=useMemo(()=>({p:new Vector3(),l:new Vector3(),d:new Vector3()}),[])
+ useFrame(({camera,clock:time,size},dt)=>{
+  dt=Math.min(dt,.05)
+  const s=state.current,m=move.current,still=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const aspect=size.width/size.height,tall=Math.max(1,1.15/aspect)
+  s.born??=time.elapsedTime
+  u.uDraw.value=still?1.4:smoothstep((time.elapsedTime-s.born)/2.6,0,1)*1.4
+  if(!still)u.uTime.value=time.elapsedTime
+  // scroll position in chapters, held still around each one
+  const box=track.current.getBoundingClientRect(),raw=clamp(-box.top/Math.max(1,box.height-innerHeight),0,1)*(day.length-1)
+  const i=Math.floor(raw),target=still?Math.round(raw):i+smoothstep(raw-i,.14,.86)
+  s.seq=still?target:lerp(s.seq,target,1-Math.exp(-dt*7))
+  sheet.sequence.position=s.seq
+  const d=director.value
+  const chapter=Math.round(raw);if(chapter!==s.chapter){s.chapter=chapter;onChapter(chapter)}
+
+  let fov=d.fov,build=d.build,roofY=d.roof,h=d.hour
+  const inside=smoothstep(s.seq,2.2,3)*(1-smoothstep(s.seq,5.1,6))
+  v.p.set(d.x,d.y,d.z);v.l.set(d.tx,d.ty,d.tz)
+  v.p.sub(v.l).multiplyScalar(lerp(tall,1,inside)).add(v.l)
+  if(aspect<1){fov=lerp(fov,82,inside);v.l.y-=lerp(2.6,.35,inside)*(1-smoothstep(s.seq,0,.6)*.4)}
+
+  const sheetView=explore?0:1-smoothstep(s.seq,0,.8)
+  if(aspect>1){const x=-33*.61*aspect*.17*sheetView;v.p.x+=x;v.l.x+=x;v.p.y+=6*sheetView}
+  else{const z=(aspect<.6?7:3.5)*sheetView;v.p.z+=z;v.l.z+=z}
+
+  if(explore){
+   build=6;h=hour;roofY=roof&&!plan?3.04:11;fov=room>=0&&!plan?(aspect<1?82:66):36
+   if(plan){v.p.set(0,31*tall,.02);v.l.set(0,0,0);fov=34}
+   else if(room>=0){
+    const cx=[-4.9,0,4.85][room]
+    if(s.room!==room){s.room=room;m.yaw=0;m.pitch=0;m.at=new Vector3(cx+(room===1?.6:-.6),1.62,.1)}
+    const f=(+!!m.w-+!!m.s)*dt*2.4,r=(+!!m.d-+!!m.a)*dt*2.4,sy=Math.sin(m.yaw),cy=Math.cos(m.yaw)
+    m.at.x=clamp(m.at.x-sy*f+cy*r,cx-1.9,cx+1.9);m.at.z=clamp(m.at.z-cy*f-sy*r,-4.6,1.1)
+    v.p.copy(m.at);v.l.set(-Math.sin(m.yaw),m.pitch-.24,-Math.cos(m.yaw)).add(m.at)
+    roofY=3.04
+   }else{
+    s.room=-1
+    const a=.62+(m.yaw||0),rad=23*tall
+    v.p.set(Math.sin(a)*rad,clamp(12-(m.pitch||0)*9,3,24)*tall,Math.cos(a)*rad);v.l.set(0,.8,0)
+   }
+  }else s.room=null
+
+  const k=still?1:1-Math.exp(-dt*(explore?3.2:12))
+  s.pos.lerp(v.p,k);s.look.lerp(v.l,k)
+  camera.position.copy(s.pos);camera.lookAt(s.look)
+  camera.fov=lerp(camera.fov,fov,k);camera.updateProjectionMatrix()
+
+  const sunny=clamp(Math.sin((h-5.5)*Math.PI/15),0,1),night=smoothstep(h,17.5,21)
+  u.uBuild.value=build;u.uDay.value=1-night
+  sun.current.position.set((13-h)*1.6,3+sunny*11,7)
+  sun.current.intensity=lerp(3.4*sunny,.35,night);sun.current.color.setRGB(1,lerp(.93,.62,smoothstep(h,14,19)),lerp(.84,.42,smoothstep(h,14,19)))
+  if(night>.8)sun.current.color.set('#8ea4d6')
+  sun.current.shadow.intensity=smoothstep(build,2,4)
+  hemi.current.intensity=lerp(.55,.16,night)
+  world.environmentIntensity=lerp(.5,.1,night)
+  lamps.current.forEach(l=>l.intensity=Math.max(night*14,inside*5)*smoothstep(build,3,5))
+  u.uMix.value=Math.min(1,u.uMix.value+dt*(still?100:.65))
+  if(u.uMix.value>=1&&stoneMat.map!==u.uNext.value){stoneMat.map=u.uNext.value;u.uTintA.value.copy(u.uTintB.value)}
+  stoneMat.roughness=lerp(stoneMat.roughness,stoneMat.userData.rough??.62,k)
+  const lineFade=blue?1:explore?0:1-smoothstep(s.seq,.35,1)
+  if(lines[0]){lines[0].m.uniforms.uFade.value=lineFade}
+  for(const o of meshes){
+   o.material.wireframe=blue
+   if(o.name.startsWith('Roof')){const lift=roofY-3.04;o.position.y=o.userData.placed?lerp(o.position.y,lift,k):lift;o.userData.placed=true;o.visible=o.position.y<7.9}
+  }
+  panes.current.visible=build>3.5
+  sea.current.visible=build>-.9;sea.current.position.y=lerp(-6,-1.02,smoothstep(build,-.9,3))
+
+  if(stage.current){
+   stage.current.style.background=sky(h)
+   stage.current.classList.toggle('night',h>18.4)
+  }
+  if(clock.current){const t=String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0');if(clock.current.textContent!==t)clock.current.textContent=t}
+ })
+
+ return <>
+  <hemisphereLight ref={hemi} args={['#dfe9f2','#b09a80',.5]}/>
+  <directionalLight ref={sun} castShadow shadow-radius={4} shadow-bias={-.0004} shadow-normalBias={.03} shadow-mapSize={innerWidth<760?[1024,1024]:[2048,2048]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12}/>
+  {[-4.9,0,4.85].map((x,i)=><pointLight key={x} ref={l=>lamps.current[i]=l} position={[x,2.35,-2.6]} color="#ffad66" distance={11} decay={2}/>)}
+  <primitive object={scene} onClick={e=>{if(e.delta<6&&u.uBuild.value>3){e.stopPropagation();info(e.object.material.name)}}}/>
+  {lines.map((l,i)=><lineSegments key={i} geometry={l.e} material={l.m}/>)}
+  <mesh ref={sea} rotation-x={-Math.PI/2} material={seaMat}><circleGeometry args={[400,48]}/></mesh>
+  <group ref={panes}>{[-4.9,0,4.85].map(x=><group key={x} position={[x,1.42,1.47]}>
+   <mesh position={[windows?1.15:0,0,0]}><boxGeometry args={[windows?1.3:3.65,2.78,.02]}/><meshStandardMaterial transparent opacity={.09} color="#bcd6e0" roughness={.02} metalness={.6} depthWrite={false}/></mesh>
+   {curtains&&Array.from({length:34},(_,i)=><mesh key={i} castShadow position={[-1.8+i*.11,0,-.2+Math.sin(i*1.9)*.06]}><cylinderGeometry args={[.065,.075,2.78,8]}/><meshStandardMaterial color="#e9e0cc" roughness={1}/></mesh>)}
+  </group>)}</group>
+ </>
+}
+
+export default function Scene({onScreen,...p}){
+ const m=p.move
+ return <Canvas shadows="soft" frameloop={onScreen?'always':'never'} dpr={[1,innerWidth<760?1.25:1.75]} gl={{alpha:true,antialias:true}} camera={{position:[0,30,.02],fov:34,near:.08,far:900}}
+  fallback={<p className="nogl">This device cannot show the 3D house. The residences and consultation below still work.</p>}
+  onPointerDown={e=>{if(p.explore)m.current.drag=[e.clientX,e.clientY]}}
+  onPointerMove={e=>{const c=m.current;if(p.explore&&c.drag&&e.buttons){c.yaw=(c.yaw||0)-(e.clientX-c.drag[0])*.005;c.pitch=clamp((c.pitch||0)-(e.clientY-c.drag[1])*.004,-.7,.7);c.drag=[e.clientX,e.clientY]}}}>
+  <House {...p}/></Canvas>
+}

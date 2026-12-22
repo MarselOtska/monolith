@@ -1,3 +1,3 @@
 :HL["/monolith/_next/static/css/9c99c992488a70de.css","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"a8X0FuxUAPuyBnZhld6Vw","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"wJitWsJ74JCxEvB7kwVjM","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

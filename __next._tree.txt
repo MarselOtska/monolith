@@ -1,3 +1,4 @@
-:HL["/monolith/_next/static/css/9c99c992488a70de.css","style"]
+:HL["/monolith/_next/static/css/26938c994abef25a.css","style"]
+:HL["/monolith/villa.glb","fetch",{"crossOrigin":"anonymous"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"wJitWsJ74JCxEvB7kwVjM","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"Tpzpk9lvnDYr3jjkxenw5","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

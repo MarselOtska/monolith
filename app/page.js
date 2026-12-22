@@ -12,7 +12,7 @@ const root='/monolith/'
 const projects=[
  ['Villa Théra','Santorini, Greece','1613490493576-7fde63acd811','The line of the sea','A low wall keeps the road out of sight. Beyond it, three rooms open to a single terrace. The pool runs parallel to the shore, so the eye meets water twice.','320 m²','Limestone'],
  ['Haus Stein','Lucerne, Switzerland','1600585154340-be6161a56a0c','A house in section','The entrance sits at the upper edge of the slope. Each step down brings the lake further into view. Deep reveals give the family shelter from the afternoon sun.','410 m²','Marble'],
- ['Hytte Ro','Vestland, Norway','1518780664697-55e3ad937233','The winter room','A single hearth gathers the living spaces under one roof. The dark timber exterior recedes into the pines. Inside, pale oak holds the last of the winter light.','185 m²','Oak']]
+ ['Hytte Ro','Vestland, Norway','1645125522229-7a2db57d1860','The winter room','A single hearth gathers the living spaces under one roof. The dark timber exterior recedes into the pines. Inside, pale oak holds the last of the winter light.','185 m²','Oak']]
 const chapters=[
  ['06:00','The drawing','Every house begins as a line on the land.','We walk the site before we draw: where the wind turns, where the sun arrives, which view belongs to breakfast.'],
  ['09:00','The walls','Then the line stands up.','Lime-plastered walls face the road and stay closed. Toward the sea, the house opens its whole width.'],
